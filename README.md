@@ -75,6 +75,7 @@ Todo con teclado, desde la línea `ELIZA>`:
 | `/scan_acd [carpeta]` | explorador de carpetas con los .ACD/.L5K y su fecha (más reciente primero): Ctrl+S busca en la carpeta (y subcarpetas) y los enlista; Enter sobre un archivo lo registra directo. En la tabla: Enter registrar, a abrir, u ubicación, s explorar. Recuerda la última carpeta |
 | `/logix [ip\|nombre]` | **Monitor de variables** Allen-Bradley (ver abajo) |
 | `/ip` | la lista muestra los adaptadores con su IP; `/ip LAN 10.0.0.100 [255.255.0.0 \| /16]` IP fija (máscara 255.255.255.0 si no se indica, sin gateway) · `/ip LAN L31E125 [.249]` misma subred del PLC, terminación .250 por defecto · `/ip LAN dhcp`. Pide confirmar; si Windows lo exige, pide permiso de administrador solo para ese cambio |
+| `/vnc IP[:puerto]` | conexión VNC al vuelo a cualquier IP (o nombre de equipo), sin guardarla en la base; sin puerto usa el general, con la contraseña VNC configurada |
 | VNC con puerto | una entrada VNC puede llevar `host:puerto` (en IP o en `vnc host:puerto`); sin puerto usa el general |
 | `/ping` | la lista muestra VNC y ACD (filtra por nombre, IP o comentario); Enter hace ping en ventana aparte |
 | `/settings` · `/reload` · `/update` | carpeta de datos · recargar · actualizar |

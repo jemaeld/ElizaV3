@@ -56,6 +56,26 @@ CATEGORIAS_CON_IP = ('vnc', 'acd')
 CODIGO_REINICIAR = 10
 
 
+def destino_vnc_libre(texto, puerto_general=5900):
+    """'10.0.0.5' / '10.0.0.5:5901' / 'equipo:5902' -> (host, puerto, error)."""
+    texto = (texto or '').strip()
+    if not texto or ' ' in texto:
+        return None, None, "Uso: /vnc IP  o  /vnc IP:puerto"
+    host, separador, puerto = texto.rpartition(':') if ':' in texto else (texto, '', '')
+    host = host.strip()
+    if separador:
+        if not puerto.isdigit() or not 1 <= int(puerto) <= 65535:
+            return None, None, f"Puerto no válido: '{puerto}' (1 a 65535)."
+        puerto = int(puerto)
+    else:
+        puerto = puerto_general
+    if re.fullmatch(r'[\d.]+', host) and not ip_tools.es_ip(host):
+        return None, None, f"IP no válida: '{host}'."
+    if not re.fullmatch(r'[A-Za-z0-9.\-_]+', host):
+        return None, None, f"Destino no válido: '{host}'."
+    return host, puerto, None
+
+
 def texto_fecha(e):
     """Para la búsqueda rápida cuando la entrada no tiene comentario."""
     return f"modificado {str(e.get('modificado', '')).replace('T', ' ')[:16]}"
@@ -631,6 +651,26 @@ class ElizaApp(App):
         exito, mensaje = network_tools.lanzar_ping(ip)
         (self.ok if exito else self.aviso)(mensaje)
 
+    def cmd_vnc(self, arg):
+        """/vnc IP[:puerto]: conexión VNC al vuelo, sin guardarla en la base."""
+        if not arg:
+            linea = self.query_one("#linea", Input)
+            linea.value = "/vnc "
+            linea.cursor_position = len(linea.value)
+            self.info("Uso: /vnc 10.0.0.50  o  /vnc 10.0.0.50:5901  (sin puerto usa el general)")
+            return
+        puerto_general = int(self.config.get('vnc_puerto', 5900) or 5900)
+        host, puerto, error = destino_vnc_libre(arg, puerto_general)
+        if error:
+            self.aviso(error)
+            return
+        try:
+            acciones.lanzar_vnc(host, self.config.get('vnc_password', ''), puerto)
+        except OSError as e:
+            self.aviso(f"No se pudo abrir el visor VNC: {e}")
+            return
+        self.ok(f"VNC → {host}:{puerto}")
+
     def cmd_reload(self, arg):
         self.recargar()
 
@@ -741,6 +781,7 @@ class ElizaApp(App):
         '/vm':       ("Máquinas virtuales VMware: arrancar, apagar, forzar, VNC y estado", cmd_vm),
         '/scan_acd': ("Buscar proyectos ACD/L5K en una carpeta y registrarlos", cmd_scan_acd),
         '/ip':       ("Ver/cambiar IP: /ip LAN 10.0.0.100 [máscara] · /ip LAN L31E125 [.249] · /ip LAN dhcp", cmd_ip),
+        '/vnc':      ("Conexión VNC al vuelo: /vnc IP o /vnc IP:puerto (sin puerto usa el general)", cmd_vnc),
         '/ping':     ("Ping a una IP o entrada VNC/ACD (ventana aparte); la lista muestra VNC y ACD", cmd_ping),
         '/reload':   ("Vuelve a leer la base (si otro equipo la cambió)", cmd_reload),
         '/settings': ("Cambia la carpeta de datos (remota o local)", cmd_settings),

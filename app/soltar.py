@@ -8,13 +8,13 @@ de siempre (registro ACD, /add).
 
     ┌ ELIZA · soltar ──────────────────────┐
     │  ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐   │
-    │    Arrastra aquí                     │
-    │    ACD · L5K · VNC · LNK · EXE · VMX │
-    │    o una carpeta                     │
+    │           Arrastra aquí              │
     │  └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘   │
     │  ✓ L31E125 v3.ACD                     │
-    │  [Examinar…]          [x] Siempre visible │
+    │                            [Cerrar]  │
     └──────────────────────────────────────┘
+
+Siempre encima de las demás ventanas. Se cierra con el botón o con Esc.
 
 El arrastre usa la API de Windows (DragAcceptFiles / WM_DROPFILES) con
 ctypes: no necesita librerías extra. Se cierra sola si Eliza se cierra.
@@ -25,11 +25,9 @@ import os
 import sys
 import threading
 import tkinter as tk
-from tkinter import filedialog
 
 FONDO, VERDE, VERDE_OSCURO, AMBAR, GRIS = "#0a0a0a", "#00ff66", "#0b5d2a", "#ffcc33", "#8a8a8a"
 FUENTE = ("Consolas", 10)
-TIPOS = (("Archivos para Eliza", "*.acd *.ACD *.l5k *.L5K *.vnc *.lnk *.exe *.vmx"), ("Todos", "*.*"))
 
 
 def enviar(ruta):
@@ -115,14 +113,13 @@ class VentanaSoltar:
         self.raiz = raiz
         raiz.title("ELIZA · soltar")
         raiz.configure(bg=FONDO)
-        raiz.geometry("380x260")
-        raiz.minsize(300, 220)
+        raiz.geometry("320x230")
+        raiz.minsize(260, 190)
         raiz.attributes("-topmost", True)
 
-        self.lienzo = tk.Canvas(raiz, bg=FONDO, highlightthickness=0, height=130)
+        self.lienzo = tk.Canvas(raiz, bg=FONDO, highlightthickness=0, height=110)
         self.lienzo.pack(fill="x", padx=12, pady=(12, 6))
         self.lienzo.bind("<Configure>", lambda e: self.dibujar())
-        self.lienzo.bind("<Button-1>", lambda e: self.examinar())
 
         self.lista = tk.Listbox(raiz, bg=FONDO, fg=VERDE, font=FUENTE, height=3, borderwidth=0,
                                 highlightthickness=0, selectbackground=FONDO, activestyle="none")
@@ -130,17 +127,14 @@ class VentanaSoltar:
 
         abajo = tk.Frame(raiz, bg=FONDO)
         abajo.pack(fill="x", padx=12, pady=(2, 10))
-        tk.Button(abajo, text="Examinar…", command=self.examinar, bg=VERDE_OSCURO, fg="white",
-                  activebackground=VERDE, relief="flat", font=FUENTE, padx=10).pack(side="left")
-        self.encima = tk.BooleanVar(value=True)
-        tk.Checkbutton(abajo, text="Siempre visible", variable=self.encima, command=self.cambiar_encima,
-                       bg=FONDO, fg=GRIS, selectcolor=FONDO, activebackground=FONDO, activeforeground=VERDE,
-                       font=FUENTE).pack(side="right")
+        tk.Button(abajo, text="Cerrar", command=raiz.destroy, bg=VERDE_OSCURO, fg="white",
+                  activebackground=VERDE, relief="flat", font=FUENTE, padx=14).pack(side="right")
 
         self.resaltado = False
         self.arrastre = activar_arrastre(raiz, self.soltados)
         raiz.bind("<Escape>", lambda e: raiz.destroy())
         self.dibujar()
+        raiz.after(100, raiz.focus_force)
 
     def dibujar(self):
         c = self.lienzo
@@ -148,20 +142,8 @@ class VentanaSoltar:
         ancho, alto = max(c.winfo_width(), 200), max(c.winfo_height(), 100)
         color = AMBAR if self.resaltado else VERDE
         c.create_rectangle(3, 3, ancho - 3, alto - 3, outline=color, dash=(6, 4), width=2)
-        if self.arrastre:
-            titulo, detalle = "Arrastra aquí", "ACD · L5K · VNC · LNK · EXE · VMX\no una carpeta"
-        else:
-            titulo, detalle = "Clic para elegir archivos", "(arrastrar no está disponible aquí)"
-        c.create_text(ancho / 2, alto / 2 - 18, text=titulo, fill=color, font=("Consolas", 14, "bold"))
-        c.create_text(ancho / 2, alto / 2 + 16, text=detalle, fill=GRIS, font=FUENTE, justify="center")
-
-    def cambiar_encima(self):
-        self.raiz.attributes("-topmost", self.encima.get())
-
-    def examinar(self):
-        rutas = filedialog.askopenfilenames(parent=self.raiz, title="Archivos para Eliza", filetypes=TIPOS)
-        if rutas:
-            self.soltados(list(rutas))
+        titulo = "Arrastra aquí" if self.arrastre else "Arrastrar no disponible"
+        c.create_text(ancho / 2, alto / 2, text=titulo, fill=color, font=("Consolas", 14, "bold"))
 
     def soltados(self, rutas):
         for ruta in rutas:
@@ -173,6 +155,7 @@ class VentanaSoltar:
         self.dibujar()
         self.raiz.after(400, self._apagar)
         self.raiz.lift()
+        self.raiz.focus_force()   # para que Esc la cierre sin tener que darle clic
 
     def _apagar(self):
         self.resaltado = False

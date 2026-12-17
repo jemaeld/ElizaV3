@@ -80,13 +80,14 @@ class ArbolFiltrado(DirectoryTree):
 
 
 class ExploradorArchivos(_Base):
-    BINDINGS = [Binding("ctrl+s", "elegir_carpeta", show=False, priority=True)]
+    BINDINGS = [Binding("ctrl+s", "elegir_carpeta", show=False, priority=True),
+                Binding("ctrl+d", "arrastrar", show=False, priority=True)]
 
     def __init__(self, titulo, extensiones, inicio=None, mostrar_fechas=False, elegir_carpeta=False,
                  texto_carpeta="buscar en la carpeta"):
         ayuda = "Enter elige · Backspace sube · Tab ruta/árbol · Esc cancela"
         if elegir_carpeta:
-            ayuda = f"Enter abre/elige · Ctrl+S {texto_carpeta} · Backspace sube · Esc"
+            ayuda = f"Enter abre/elige · Ctrl+S {texto_carpeta} · Ctrl+D arrastrar · Esc"
         super().__init__(titulo, ayuda)
         self.extensiones = extensiones
         self.mostrar_fechas = mostrar_fechas
@@ -121,6 +122,13 @@ class ExploradorArchivos(_Base):
 
     def on_directory_tree_file_selected(self, evento: DirectoryTree.FileSelected):
         self.dismiss(str(evento.path))
+
+    def action_arrastrar(self):
+        """Cambia a la ventana para arrastrar: lo que se suelte sigue el mismo flujo."""
+        cmd = getattr(self.app, 'cmd_drop', None)
+        if cmd:
+            cmd()
+            self.dismiss(None)
 
     def action_elegir_carpeta(self):
         if not self.permite_carpeta:

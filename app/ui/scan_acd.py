@@ -6,6 +6,7 @@ archivos .ACD/.L5K con su fecha:
     Ctrl+S  buscar en la carpeta resaltada (y subcarpetas) -> tabla de abajo,
             del más reciente al más viejo
     Enter   sobre un archivo: registrarlo directo
+    Ctrl+D  abrir la ventana para ARRASTRAR archivos (también 'd' en la tabla)
 Recuerda la última carpeta usada en esta PC.
 
 Teclas en la tabla de resultados:
@@ -37,6 +38,40 @@ def _truncar_ruta(ruta):
     return os.path.join("…", *partes[-3:]) if len(partes) > 3 else ruta
 
 
+def info_de_archivo(ruta):
+    """Datos de un .ACD/.L5K para el formulario de registro (None si no se puede leer)."""
+    info = acd_tools.analyze_file(ruta)
+    if info:
+        info['ip_detectada'] = acd_tools.find_ip_in_string(info['file']) or ""
+    return info
+
+
+async def registrar_interactivo(app, bd, r, estado):
+    """Formulario Línea/Estación/IP -> copia a _acd_store -> entrada ACD.
+    Lo usan la tabla de /scan_acd y la ventana de arrastrar (/drop).
+    estado(texto, error=False) muestra el resultado. Devuelve True si registró."""
+    datos = await app.push_screen_wait(Formulario(
+        "Registrar proyecto ACD",
+        [Campo('linea', "Línea", obligatorio=True), Campo('estacion', "Estación", obligatorio=True),
+         Campo('ip', "IP principal", r['ip_detectada'], obligatorio=True)],
+        mensaje=f"{r['file']}\n{r['latest_ts_str']}", texto_guardar="registrar"))
+    if not datos:
+        return False
+    nombre = acd_tools.nombre_entrada(datos['linea'], datos['estacion'])
+    if bd.buscar_entrada('acd', nombre) and not await app.push_screen_wait(Confirmar(
+            "Ya existe", f"Ya hay una entrada '{nombre}' en ACD.\n¿Reemplazarla con este archivo? "
+            "(se conserva su comentario)", si="Reemplazar", no="Cancelar")):
+        return False
+    estado("Copiando a _acd_store…")
+    entrada, reemplazada, destino, error = await app.run_in_thread(
+        acd_tools.registrar_acd, bd, r['fullpath'], datos['linea'], datos['estacion'], datos['ip'])
+    if error:
+        estado(error, error=True)
+        return False
+    estado(f"{'Actualizada' if reemplazada else 'Registrada'} {entrada['nombre']} → {destino}")
+    return True
+
+
 class PantallaScanACD(PantallaTabla):
     COLUMNAS = [('archivo', "ARCHIVO", 40), ('fecha', "ÚLTIMA FECHA", 20), ('ip', "IP DETECTADA", 16),
                 ('ubicacion', "UBICACIÓN", None)]
@@ -47,6 +82,7 @@ class PantallaScanACD(PantallaTabla):
         Binding("u", "ubicacion", "Abrir ubicación"),
         Binding("o", "orden", "Orden"),
         Binding("s", "otra_carpeta", "Explorar"),
+        Binding("d", "arrastrar", "Arrastrar"),
     ]
 
     def __init__(self, bd, carpeta=None):
@@ -146,26 +182,12 @@ class PantallaScanACD(PantallaTabla):
             await self._registrar(r)
 
     async def _registrar(self, r):
-        datos = await self.app.push_screen_wait(Formulario(
-            "Registrar proyecto ACD",
-            [Campo('linea', "Línea", obligatorio=True), Campo('estacion', "Estación", obligatorio=True),
-             Campo('ip', "IP principal", r['ip_detectada'], obligatorio=True)],
-            mensaje=f"{r['file']}\n{r['latest_ts_str']}", texto_guardar="registrar"))
-        if not datos:
-            return
-        nombre = acd_tools.nombre_entrada(datos['linea'], datos['estacion'])
-        if self.bd.buscar_entrada('acd', nombre) and not await self.app.push_screen_wait(Confirmar(
-                "Ya existe", f"Ya hay una entrada '{nombre}' en ACD.\n¿Reemplazarla con este archivo? "
-                "(se conserva su comentario)", si="Reemplazar", no="Cancelar")):
-            return
-        self.estado("Copiando a _acd_store…")
-        entrada, reemplazada, destino, error = await self.app.run_in_thread(
-            acd_tools.registrar_acd, self.bd, r['fullpath'], datos['linea'], datos['estacion'], datos['ip'])
-        if error:
-            self.estado(error, error=True)
-            return
-        self.hubo_cambios = True
-        self.estado(f"{'Actualizada' if reemplazada else 'Registrada'} {entrada['nombre']} → {destino}")
+        if await registrar_interactivo(self.app, self.bd, r, self.estado):
+            self.hubo_cambios = True
+
+    def action_arrastrar(self):
+        """Abre la ventanita para soltar archivos (se registran con el mismo formulario)."""
+        self.app.cmd_drop()
 
     def action_cerrar(self):
         self.dismiss(self.hubo_cambios)

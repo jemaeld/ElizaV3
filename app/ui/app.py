@@ -33,6 +33,7 @@ from textual.containers import Horizontal
 from textual.widgets import DataTable, Footer, Input, RichLog, Static
 
 import acciones
+import acd_tools
 import vm_tools
 import ip_tools
 import bitacora_json
@@ -43,7 +44,8 @@ import logix_tools
 import migrar_v2
 import network_tools
 import rutas
-from ui import alta, bitacora, modales
+from ui import alta, bitacora, modales, scan_acd
+from ui.receptor import Receptor
 from ui.editor import PantallaEditor
 from ui.logix import PantallaLogix
 from ui.scan_acd import PantallaScanACD
@@ -120,6 +122,12 @@ class ElizaApp(App):
 
     def __init__(self):
         super().__init__()
+        self.receptor = Receptor(
+            lambda ruta: self.call_from_thread(self.recibir_soltado, ruta),
+            lambda error: self.call_from_thread(
+                self.aviso, f"La ventana para arrastrar se cerró con error ({error}). ¿Python sin Tkinter?"))
+        self.soltados = []
+        self.procesando_soltados = False
         self.bd = None
         self.carpeta = None
         self.modo_datos = "-"
@@ -520,7 +528,58 @@ class ElizaApp(App):
         self.cmd_help("")
 
     def action_salir(self):
+        self.receptor.cerrar()
         self.exit(0)
+
+    def on_unmount(self):
+        self.receptor.cerrar()
+
+    # ---------------------------------------------------------
+    # Ventana para arrastrar archivos (/drop)
+    def cmd_drop(self, arg=""):
+        ok, mensaje = self.receptor.abrir()
+        (self.ok if ok else self.aviso)(mensaje)
+
+    def recibir_soltado(self, ruta):
+        """Llega una ruta desde la ventanita; se encola y se procesa en orden."""
+        self.soltados.append(ruta)
+        if not self.procesando_soltados:
+            self.procesando_soltados = True
+            self.procesar_soltados()
+
+    @work(group="soltados", exit_on_error=False)
+    async def procesar_soltados(self):
+        hubo = False
+        try:
+            while self.soltados:
+                ruta = self.soltados.pop(0)
+                if self.bd is None:
+                    self.aviso("Eliza todavía no está lista: vuelve a soltar el archivo.")
+                    continue
+                hubo = await self._procesar_soltado(ruta) or hubo
+        finally:
+            self.procesando_soltados = False
+            if hubo:
+                self.recargar(silencioso=True)
+
+    async def _procesar_soltado(self, ruta):
+        """Mismo flujo que /scan_acd (ACD/L5K) o /add (lo demás)."""
+        nombre = os.path.basename(ruta.rstrip('\\/')) or ruta
+        if not os.path.exists(ruta):
+            self.aviso(f"No existe: {ruta}")
+            return False
+        extension = os.path.splitext(ruta)[1].lower()
+        if not os.path.isdir(ruta) and extension in [e.lower() for e in acd_tools.VALID_EXTS]:
+            info = await self.run_in_thread(scan_acd.info_de_archivo, ruta)
+            if not info:
+                self.aviso(f"No se pudo leer {nombre}")
+                return False
+            return await scan_acd.registrar_interactivo(
+                self, self.bd, info, lambda texto, error=False: (self.aviso if error else self.ok)(texto))
+        if os.path.isdir(ruta) or extension in alta.EXTENSIONES:
+            return await alta.alta_ruta(self, self.bd, ruta)
+        self.aviso(f"{nombre}: tipo de archivo no soportado (ACD, L5K, VNC, LNK, EXE, VMX o carpeta).")
+        return False
 
     # ---------------------------------------------------------
     # Ejecutar
@@ -781,6 +840,7 @@ class ElizaApp(App):
         '/vm':       ("Máquinas virtuales VMware: arrancar, apagar, forzar, VNC y estado", cmd_vm),
         '/scan_acd': ("Buscar proyectos ACD/L5K en una carpeta y registrarlos", cmd_scan_acd),
         '/ip':       ("Ver/cambiar IP: /ip LAN 10.0.0.100 [máscara] · /ip LAN L31E125 [.249] · /ip LAN dhcp", cmd_ip),
+        '/drop':     ("Ventana para ARRASTRAR archivos: ACD/L5K se registran, VNC/LNK/EXE/VMX/carpetas se agregan", cmd_drop),
         '/vnc':      ("Conexión VNC al vuelo: /vnc IP o /vnc IP:puerto (sin puerto usa el general)", cmd_vnc),
         '/ping':     ("Ping a una IP o entrada VNC/ACD (ventana aparte); la lista muestra VNC y ACD", cmd_ping),
         '/reload':   ("Vuelve a leer la base (si otro equipo la cambió)", cmd_reload),

@@ -51,8 +51,8 @@ class Receptor:
                 self.al_recibir(ruta)
         try:
             codigo = proceso.wait(timeout=5)
-            error = (proceso.stderr.read() or '').strip().splitlines()
-        except (OSError, subprocess.TimeoutExpired, ValueError):
+            error = ((proceso.stderr.read() if proceso.stderr else '') or '').strip().splitlines()
+        except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError):
             codigo, error = None, []
         if self.al_cerrar and codigo not in (0, None):
             self.al_cerrar(error[-1] if error else f"código {codigo}")
